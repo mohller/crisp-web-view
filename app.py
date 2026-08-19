@@ -16,9 +16,15 @@ if _css_path.exists():
 from screens import cross_sections, home, nuclear_decays, propagation  # noqa: E402
 
 home_page = st.Page(home.render, title="Home", icon="🏠", default=True, url_path="home")
-xsec_page = st.Page(cross_sections.render, title="Cross-Section Explorer", icon="⚡", url_path="cross-sections")
-decay_page = st.Page(nuclear_decays.render, title="Nuclear Decay Explorer", icon="🧪", url_path="nuclear-decays")
-prop_page = st.Page(propagation.render, title="Cosmic Journey Simulator", icon="🚀", url_path="propagation")
+xsec_page = st.Page(
+    cross_sections.render, title="Cross-Section Explorer", icon=":material/target:", url_path="cross-sections",
+)
+decay_page = st.Page(
+    nuclear_decays.render, title="Nuclear Decay Explorer", icon=":material/orbit:", url_path="nuclear-decays",
+)
+prop_page = st.Page(
+    propagation.render, title="Cosmic Journey Simulator", icon=":material/rocket_launch:", url_path="propagation",
+)
 
 # Let Home's demo cards switch_page() to the right target without re-importing.
 st.session_state["_page_cross_sections"] = xsec_page
@@ -57,8 +63,8 @@ if _logo_path.exists():
     with st.sidebar:
         st.markdown(f'<div class="sidebar-brand">{_brand_html}</div>', unsafe_allow_html=True)
         st.page_link(home_page, label="Home", icon=":material/home:")
-        st.page_link(xsec_page, label="Cross-Section Explorer", icon=":material/bolt:")
-        st.page_link(decay_page, label="Nuclear Decay Explorer", icon=":material/science:")
+        st.page_link(xsec_page, label="Cross-Section Explorer", icon=":material/target:")
+        st.page_link(decay_page, label="Nuclear Decay Explorer", icon=":material/orbit:")
         st.page_link(prop_page, label="Cosmic Journey Simulator", icon=":material/rocket_launch:")
         st.divider()
 

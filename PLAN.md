@@ -634,3 +634,194 @@ probability is always exactly 1 (the transport matrix guarantees the
 source eventually leaves the transient states), so the metric never
 carried information. Confirmed no other code referenced the removed
 `st.metric` call or its inputs.
+
+## CRPropa3-data cross-section model added (Panels 1 and 3)
+
+Originally deferred in this plan's Context section because `CRPropa_model`
+needs `crisp.data_download.fetch_crpropa_tables()` to pull tables from the
+CRPropa3-data GitHub repo at runtime -- unlike GDR Atlas/PSB/SimProp, whose
+data ships inside `crisp-pypi` itself. Added now, using exactly that
+utility rather than reimplementing the fetch: both
+`crisp_adapter/xsec.py` and `crisp_adapter/propagation.py` gained a
+`_build_crpropa_model()` builder that calls
+`fetch_crpropa_tables(tables=["PD_Talys1.8_Khan"])` (the one table variant
+CRPropa itself defaults to for photodisintegration) and constructs
+`CRPropa_model(path=tables_root + "PD_Talys1.8_Khan/")`. The download is
+cached by crisp itself under `~/.cache/crisp/CRPropa3-data/tables/` --
+`fetch_crpropa_tables` no-ops if the table is already present -- and the
+builder itself sits behind each module's existing `st.cache_resource`, so
+only the very first selection in a process pays the network fetch.
+
+**Why this one doesn't hit the GDR Atlas problem**: measured directly
+rather than assumed, since GDR Atlas was excluded from Panel 3 for
+exactly this reason (8,980 nuclei, 90+s `InteractionCore` build). CRPropa's
+Talys 1.8 table covers 179 nuclei up to Fe-56 (Z<=26) -- comparable to
+PSB/SimProp's ~51-183 tracked species -- and builds an `InteractionCore`
+on the reduced 60-point boost grid in ~4s. Added to both
+`crisp_adapter/xsec.py`'s `MODEL_BUILDERS` (Cross-Section Explorer, always
+available as a comparison overlay) and `crisp_adapter/propagation.py`'s
+`XSEC_MODEL_BUILDERS` (Cosmic Journey Simulator's `InteractionCore`,
+alongside PSB and SimProp) -- GDR Atlas stays excluded from the latter,
+unchanged.
+
+**Verified working, not just headlessly**: `xsec.build_model`,
+`xsec.available_nuclides`/`query_cross_section`, and
+`propagation.available_nuclides`/`compute_arrival` all exercised directly
+against the real network-backed model (179/183 tracked nuclides, nonzero
+Fe-56 cross section, a valid arrival PDF). `AppTest` driven through both
+UI selectors (`Compare models` multiselect on Panel 1, `Nuclear
+(cross-section) model` selectbox on Panel 3) confirmed no exceptions.
+Then confirmed in a real running browser via CDP: Panel 1's overlay plot
+shows CRPropa3-data's curve tracking GDR Atlas/PSB/SimProp through the
+giant-dipole-resonance region; Panel 3 rebuilds its `InteractionCore` and
+re-renders the arrival PDF and composition chart (visibly the densest
+nuclide grid of the three models, matching its larger tracked-species
+count) with no errors.
+
+## Log-scale distance slider, linear cross-section axis, energy-weighted toggle
+
+Three requested legibility/physics fixes, one per panel:
+
+**Panel 3's snapshot-distance slider is now log-scale**, not linear.
+`screens/propagation.py`'s "Composition at one distance" slider used to
+range linearly over `[l_min, l_max]` -- the same window `compute_arrival`
+adaptively sizes to the 0.5-99.5th percentile of arrival probability,
+which regularly spans 2-3 decades. A linear slider spent almost all its
+travel on the (visually dominant but often low-density) long-distance
+tail, making the short-distance end -- frequently where most of the PDF's
+actual mass sits -- nearly impossible to land on precisely. Fixed the same
+way the injection-energy slider already works: the widget's own key now
+stores `log10(L)` (`prop_snapshot_log_l`, `step=0.02`), and `l_mpc = 10 **
+log_l` is computed after. Verified live: slider value 1.25 correctly
+showed `= 17.86 Mpc` (10^1.25 approx 17.8, matching after the app's own
+higher-precision default_l feed).
+
+**Cross-Section Explorer's y-axis is now linear**, not log. The giant
+dipole resonance is the physically interesting feature on this chart, and
+a log-decade axis compressed its peak into a small fraction of the plot
+height while devoting most of the vertical space to the near-zero tails
+on either side. Dropped `log_y=True` in `viz/xsec_plots.py`'s
+`apply_layout` call (also dropped the `np.clip(sigma, 1e-6, None)` floor
+that existed only to keep a log axis from choking on zeros -- irrelevant,
+and slightly distorting, on a linear one). Confirmed live: the ⁵⁶Fe
+resonance peak (~90-115 mb depending on model) now reads clearly against
+a 0-120 mb linear axis.
+
+**Energy-weighted cross-section toggle added**, using crisp's own
+transform rather than reimplementing it --
+`crisp.photonuclear_cross_sections.energy_weight_sigma(sigma, eps)`,
+which computes $g(\varepsilon) = (2/\varepsilon^2)\int_0^\varepsilon
+\varepsilon' \sigma(\varepsilon')\, d\varepsilon'$, the actual integrand
+`crisp.interaction_rates.compute_rates` folds against an isotropic photon
+field's energy density to get an interaction rate (per the method paper).
+`crisp_adapter/xsec.py`'s `query_cross_section` gained a `weighted: bool`
+parameter that applies this transform to the already-computed
+`model.cross_section(...)` row; `viz/xsec_plots.py`'s
+`cross_section_figure` gained a matching `weighted` flag that swaps the
+title and y-axis label ($g(\varepsilon)$ vs. $\sigma$). Wired to a new
+`st.checkbox` in `screens/cross_sections.py`, with the transform's
+formula and physical meaning added to the panel's "Physics behind this
+panel" expander. Confirmed the transform actually *reshapes* the curve
+(not just rescales it) both by direct calculation (⁵⁶Fe/PSB: raw peak 89.6
+mb at 18.6 MeV -> weighted peak 52.6 mb at 22.7 MeV, then a long
+1/y^2-ish tail) and by rendering it via kaleido.
+
+**Checkbox click unverifiable via CDP, same known limitation as before**:
+synthetic `Input.dispatchMouseEvent` clicks on the checkbox's native
+`<input type="checkbox">` (correct element, correct coordinates, both
+verified via `getBoundingClientRect()`) didn't toggle the visible state in
+two separate attempts, consistent with the CDP synthetic-click gap already
+documented earlier in this file for the composition chart's click-to-target
+scatter overlay -- not re-litigated here, just re-encountered on a
+different widget type. The underlying behavior was instead confirmed via
+`AppTest` (`checkbox.set_value(True).run()` succeeds, no exception) and by
+computing/rendering the transform directly, which is what actually proves
+the feature works; real manual click-through recommended once deployed.
+
+## Cross-section model registry consolidated into crisp_adapter/xsec_models.py
+
+Prompted by a question worth investigating directly: is Panel 3 actually
+using crisp's own nuclear-model machinery correctly? Read `crisp/core.py`
+end to end rather than assuming. It turns out crisp ships named per-model
+subclasses (`InteractionCore_PSB_CMB`, `InteractionCore_SimProp_CMB`,
+`InteractionCore_CRPdata_CMB`, `InteractionCore_CRPdata_EBL`,
+`InteractionCore_Source`) that look, at a glance, like "the" way to wire a
+model into an `InteractionCore` -- but every one of them is an explicitly
+**deprecated** wrapper whose own docstring says to construct the base
+class directly instead, e.g. `InteractionCore_PSB_CMB`: "Deprecated
+wrapper. Construct the base class directly instead:
+`InteractionCore(xsec_model=PSB_model(), ...)`." That's exactly the
+pattern `crisp_adapter/propagation.py`'s `get_core()` already used, and
+matches the base class's own documented `xsec_model` parameter ("a
+`Cross_Section_Model` instance (e.g. `PSB_model()`, `SimProp_model(M=2)`,
+`CRPropa_model(path=...)`)"). Verified rather than just read: built a core
+for each offered model and inspected `core.xsec_model`'s type and
+`.nuclei` count (correct in all three cases), then re-ran the same check
+under `-W error::DeprecationWarning` -- nothing fired, confirming the
+adapter never touches the deprecated wrapper path.
+
+**What genuinely was worth fixing**: `crisp_adapter/xsec.py` (Panel 1) and
+`crisp_adapter/propagation.py` (Panel 3) each built their *own* separate
+`PSB_model()`/`SimProp_model()`/`CRPropa_model()` instance behind their
+own separate `st.cache_resource`. Functionally harmless (both panels still
+got a correct, correctly-typed model), but wasteful: switching from Panel
+1 to Panel 3 (or back) with the same model selected paid a second
+build -- and for CRPropa3-data specifically, that included redundantly
+checking/re-touching the on-disk table cache. Consolidated the registry
+and the single `@st.cache_resource` builder into a new
+`crisp_adapter/xsec_models.py`; both `xsec.py` and `propagation.py` now
+import `build_model`/`MODEL_BUILDERS` from there instead of each defining
+their own. `xsec.py` re-exports `MODEL_BUILDERS` (screens/cross_sections.py
+still reads `xsec.MODEL_BUILDERS`, unchanged); `propagation.py`'s
+`XSEC_MODEL_BUILDERS` is now just the shared registry filtered to exclude
+GDR Atlas, keeping the same name so `screens/propagation.py` needed no
+changes either.
+
+Verified the consolidation actually shares state, not just code: built
+`PSB_model` via `xsec.build_model('PSB (1976)')`, separately built a core
+via `propagation.get_core(PhysicsConfig(xsec_model='PSB (1976)', ...))`,
+and confirmed `core.xsec_model is` the first instance (identical `id()`) --
+one physical `PSB_model` object now serves both panels, not two
+independent ones. Full `AppTest` regression across all four pages,
+including driving the CRPropa selector on both panels, passes clean.
+
+## Section icons replace circled numbers in page titles
+
+Requested icons: a target/bullseye for Cross-Section Explorer, an atom for
+Nuclear Decay Explorer, a rocket for Cosmic Journey Simulator -- used in
+place of the ①②③ unicode digits every `st.title()` (and the Home page's
+matching demo cards) used until now.
+
+**No literal "atom" glyph exists in Streamlit's bundled Material Symbols
+set** -- checked directly against `streamlit.material_icon_names.
+ALL_MATERIAL_ICONS` (4,267 names) rather than guessing: no match for
+"atom", "molecule", "electron", "nuclear", or "particle". `orbit` (rings
+around a center point) is the closest visual stand-in and was confirmed by
+rendering it live -- reads clearly as a nucleus-with-orbiting-electron
+glyph at title size. `target` is a literal, exact-name match for the
+bullseye ask. `rocket_launch` was already in use.
+
+**Same three icons now appear in four places, not just the page titles**,
+for visual consistency between the sidebar nav and the pages it links to
+(previously the sidebar used unrelated `:material/bolt:` and
+`:material/science:` for these two entries): `st.title()` in each of
+`screens/cross_sections.py`, `screens/nuclear_decays.py`,
+`screens/propagation.py`; the `st.Page(..., icon=...)` calls and
+`st.page_link(..., icon=...)` calls in `app.py`; and the matching demo
+card headers (`st.markdown("#### ...")`) on `screens/home.py`. Confirmed
+via a throwaway preview app that Streamlit's `:material/name:` icon
+shorthand renders identically in `st.title`, `st.Page`, `st.page_link`,
+and plain `st.markdown` strings -- one consistent monochrome icon style
+throughout, rather than mixing in color emoji for some of the four
+locations. `st.Page`'s `icon=` parameter accepting the material shorthand
+(not just single-emoji, which is all `app.py` had used for `st.Page` icons
+before) was verified with a minimal `AppTest`, not assumed.
+
+Verified live: root-URL load shows the sidebar's four nav icons and the
+Home page's three demo cards using the new icons consistently; the
+Cross-Section Explorer's page title renders a large bullseye target icon
+matching its sidebar entry exactly. (A raw new-tab CDP navigation straight
+to `/home` briefly showed Streamlit's own "Page not found... running the
+app's main page" toast before resolving -- reproduced only via that direct
+tab-creation testing path, not via the root URL or in-app navigation, so
+noted as a testing artifact rather than investigated further.)

@@ -36,7 +36,7 @@ def _group_picker(prefix: str, options: list[tuple[int, int]], max_mass: int) ->
 
 
 def render():
-    st.title("③ Cosmic Journey Simulator")
+    st.title(":material/rocket_launch: Cosmic Journey Simulator")
     st.markdown(
         "Inject a nucleus at a given energy, pick what you're injecting and what you're watching "
         "for, and see the exact distribution of distances at which the transition happens."
@@ -170,11 +170,23 @@ interaction physics rather than a literal cosmological prediction.
     st.markdown("**Composition at one distance**")
     st.caption("Independent of the target above: a plain snapshot of the full fragment mix.")
     l_min, l_max = float(snapshot_l_grid[0]), float(snapshot_l_grid[-1])
-    st.session_state["prop_snapshot_l"] = min(max(st.session_state.get("prop_snapshot_l", default_l), l_min), l_max)
-    l_mpc = st.slider(
-        "Distance L (Mpc)", min_value=l_min, max_value=l_max, key="prop_snapshot_l",
+    # Log-scale slider, not linear: the PDF above spans several decades in L
+    # (see compute_arrival's adaptive window), so a linear slider spent
+    # almost all its travel on the over-represented long-distance tail and
+    # made the short-distance end -- often where most of the actual density
+    # sits -- nearly impossible to land on precisely.
+    log_l_min, log_l_max = np.log10(l_min), np.log10(l_max)
+    default_log_l = float(np.log10(np.clip(default_l, l_min, l_max)))
+    st.session_state["prop_snapshot_log_l"] = min(
+        max(st.session_state.get("prop_snapshot_log_l", default_log_l), log_l_min), log_l_max
+    )
+    log_l = st.slider(
+        "Distance L (Mpc, log₁₀ scale)", min_value=log_l_min, max_value=log_l_max,
+        step=0.02, key="prop_snapshot_log_l",
         help="1 Mpc ≈ 3.26 million light-years.",
     )
+    l_mpc = 10 ** log_l
+    st.caption(f"= {l_mpc:,.2f} Mpc")
 
     if source.kind == "species":
         composition = prop.composition(*source.species, energy_ev, tuple(snapshot_l_grid.tolist()), config)

@@ -23,7 +23,7 @@ def _format_time(seconds: float) -> str:
 
 
 def render():
-    st.title("② Nuclear Decay Explorer")
+    st.title(":material/orbit: Nuclear Decay Explorer")
     st.markdown("Which nuclei are radioactive, and what do they turn into?")
 
     with st.expander("Physics behind this panel"):

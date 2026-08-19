@@ -19,7 +19,7 @@ PICKER_MODELS = ["PSB (1976)", "SimProp"]
 
 
 def render():
-    st.title("① Cross-Section Explorer")
+    st.title(":material/target: Cross-Section Explorer")
     st.markdown("How photons break nuclei apart.")
 
     with st.expander("Physics behind this panel"):
@@ -37,6 +37,12 @@ photon energy $\varepsilon$ in the nucleus's rest frame. They broadly
 agree on the resonance location but differ in width, tail behavior, and
 which nuclides they cover; comparing them is itself informative about
 how well-constrained this physics is.
+
+Toggling **energy-weighted** below switches to
+$g(\varepsilon) = \frac{2}{\varepsilon^2}\int_0^\varepsilon \varepsilon' \sigma(\varepsilon')\, d\varepsilon'$,
+the transform `crisp` actually folds against an isotropic photon field's
+energy density to get the interaction rate -- the quantity that matters
+for propagation, not just $\sigma(\varepsilon)$ itself.
             """
         )
 
@@ -64,15 +70,20 @@ how well-constrained this physics is.
         default=[m for m in MODEL_NAMES if (z, a) in nuclide_lists[m]],
         label_visibility="collapsed",
     )
+    weighted = st.checkbox(
+        "Energy-weighted (interaction-rate integrand)", key="xsec_weighted",
+        help="Shows g(ε) = (2/ε²)∫₀^ε ε′σ(ε′)dε′ instead of the raw cross section -- "
+             "see the expander above for what this represents.",
+    )
 
     curves = {}
     for model_name in chosen_models:
         if (z, a) not in nuclide_lists[model_name]:
             st.caption(f"⚠️ {model_name} doesn't cover this nuclide, skipped.")
             continue
-        curves[model_name] = xsec.query_cross_section(model_name, z, a)
+        curves[model_name] = xsec.query_cross_section(model_name, z, a, weighted=weighted)
 
     if curves:
-        st.plotly_chart(cross_section_figure(z, a, curves), width="stretch")
+        st.plotly_chart(cross_section_figure(z, a, curves, weighted=weighted), width="stretch")
     else:
         st.info("Pick at least one model that covers this nuclide.")

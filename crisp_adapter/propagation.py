@@ -1,6 +1,7 @@
 """Adapter for Panel 3 (Cosmic Journey Simulator). The only module that
 imports crisp.core.InteractionCore — screens/propagation.py never touches
-crisp directly.
+crisp directly. Cross-section model construction itself is delegated to
+crisp_adapter/xsec_models.py, shared with Panel 1.
 
 Verified interactively against crisp-pypi==0.3.0 (see PLAN.md "Implementation
 notes"). Two things this module deliberately gets from the *real* crisp API
@@ -30,7 +31,8 @@ import streamlit as st
 
 import crisp.background_photon_models as bpm
 from crisp.core import InteractionCore
-from crisp.photonuclear_cross_sections import PSB_model, SimProp_model
+
+from crisp_adapter.xsec_models import GDR_ATLAS, MODEL_BUILDERS, build_model
 
 # Reduced boost grid for interactive responsiveness (library default is a
 # 201-point grid spanning the same decades; ~2s to build at 60 points vs.
@@ -64,18 +66,14 @@ SUGGESTED_ENERGY_EV: dict[tuple[int, int], float] = {
     (26, 56): 1.3e20,
 }
 
-# Nuclear (cross-section) models offered for the propagation InteractionCore.
-# GDR_atlas is deliberately excluded here: it's a fine choice in the
-# Cross-Section Explorer (a plain .cross_section() call), but it carries
-# 8,980 nuclei (vs. ~51 for PSB/SimProp) and building an InteractionCore
-# from it was measured to still be running after 90+ seconds and climbing
-# memory -- far outside interactive budget. PSB_model and SimProp_model
-# both build in well under a second and both cover Fe-56 down to light
-# fragments, so they're the two offered.
-XSEC_MODEL_BUILDERS = {
-    "PSB (1976)": PSB_model,
-    "SimProp": SimProp_model,
-}
+# Nuclear (cross-section) models offered for the propagation InteractionCore
+# -- everything in the shared registry (crisp_adapter/xsec_models.py) except
+# GDR Atlas: it's a fine choice in the Cross-Section Explorer (a plain
+# .cross_section() call), but it carries 8,980 nuclei (vs. ~51-179 for the
+# rest) and building an InteractionCore from it was measured to still be
+# running after 90+ seconds and climbing memory -- far outside interactive
+# budget. The other models all build in a few seconds at most.
+XSEC_MODEL_BUILDERS = {name: b for name, b in MODEL_BUILDERS.items() if name != GDR_ATLAS}
 
 # Photon background field offered alongside the CMB (always present --
 # InteractionCore's own default target_photons). Extragalactic background
@@ -190,7 +188,11 @@ class ArrivalUnavailable(Exception):
 
 @st.cache_resource(show_spinner="Building the nuclear cascade transport model...")
 def get_core(config: PhysicsConfig = DEFAULT_CONFIG) -> InteractionCore:
-    xsec_model = XSEC_MODEL_BUILDERS[config.xsec_model]()
+    # build_model is itself cached (crisp_adapter/xsec_models.py), so this
+    # reuses the exact same model instance the Cross-Section Explorer built
+    # (or builds it fresh here if that panel hasn't been visited yet) --
+    # never a second download/build of the same named model.
+    xsec_model = build_model(config.xsec_model)
     ebl_spline = EBL_MODEL_SPLINES[config.ebl_model]
     target_photons = [bpm.cmb_photon_density_GeVcm3]
     if ebl_spline is not None:

@@ -1,0 +1,149 @@
+/* Styling layer on top of the Streamlit dark theme set in .streamlit/config.toml.
+   Palette, font stack, and card/tag/header conventions follow
+   leonel-morejon.org's styles.css (dark-mode block) for brand consistency
+   with the author's own site. */
+
+:root {
+    --site-bg: #0f172a;
+    --site-bg-alt: #1e293b;
+    --site-text: #e2e8f0;
+    --site-text-muted: #94a3b8;
+    --site-accent: #60a5fa;
+    --site-accent-hover: #93c5fd;
+    --site-border: #334155;
+    --site-radius: 8px;
+    --site-font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+html, body, [class*="css"] {
+    font-family: var(--site-font) !important;
+}
+
+/* --- Brand block: same markup (logo + name + tagline + links) rendered
+   twice by app.py -- once at the top of every page's main content
+   (horizontal), once at the top of the sidebar, above the nav links, since
+   the sidebar's automatic nav is hidden and rebuilt entirely out of
+   regular elements (st.page_link) specifically so this can be placed
+   above it -- st.navigation's built-in list is otherwise pinned to a
+   reserved slot nothing can render above. --- */
+.brand-block {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    padding: 0.75rem 0 1.25rem 0;
+    margin-bottom: 1rem;
+    border-bottom: 1px solid var(--site-border);
+}
+.brand-block img {
+    width: 88px;
+    height: 88px;
+    flex-shrink: 0;
+}
+.brand-block .brand-name {
+    font-weight: 700;
+    font-size: 1.3rem;
+    letter-spacing: 0.02em;
+    color: var(--site-text);
+    display: block;
+    line-height: 1.2;
+}
+.brand-block .brand-tagline {
+    font-size: 0.85rem;
+    color: var(--site-text-muted);
+    display: block;
+}
+.brand-block .brand-links {
+    display: inline-flex;
+    gap: 0.6rem;
+    font-size: 0.85rem;
+}
+.brand-block .brand-links a {
+    color: var(--site-text-muted);
+    text-decoration: underline;
+}
+.brand-block .brand-links a:hover {
+    color: var(--site-accent-hover);
+}
+
+/* Sidebar variant: stacked/centered, bigger logo -- narrower column reads
+   better centered, and there's no 60px reserved-slot ceiling to fight
+   here since this is a regular element, not st.logo(). */
+.sidebar-brand {
+    padding: 0.5rem 0 1rem 0;
+}
+.sidebar-brand .brand-block {
+    flex-direction: column;
+    text-align: center;
+    gap: 0.4rem;
+    padding: 0;
+    margin-bottom: 0;
+    border-bottom: none;
+}
+.sidebar-brand .brand-block img {
+    width: 144px;
+    height: 144px;
+}
+/* The logo image itself already contains the "CRISP" wordmark -- the
+   separate text label is redundant here (kept in the main-content header
+   above, where the logo is smaller and the wordmark reads less clearly). */
+.sidebar-brand .brand-block .brand-name {
+    display: none;
+}
+.sidebar-brand .brand-block .brand-links {
+    margin-top: 0.15rem;
+}
+
+/* --- Pill tags (Home page research/topic tags, matching the site's .tag) --- */
+.tags { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0; }
+.tag {
+    background: var(--site-bg-alt);
+    padding: 0.3rem 0.7rem;
+    border-radius: 20px;
+    font-size: 0.8rem;
+    border: 1px solid var(--site-border);
+    color: var(--site-text-muted);
+}
+
+/* --- Cards (st.container(border=True) on the Home page demo picker) --- */
+div[data-testid="stVerticalBlockBorderWrapper"] {
+    border-radius: var(--site-radius) !important;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+div[data-testid="stVerticalBlockBorderWrapper"]:has(button):hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+    border-color: var(--site-accent);
+}
+
+div[data-testid="stMetricValue"] {
+    font-variant-numeric: tabular-nums;
+}
+
+button[kind="secondary"] {
+    border-radius: var(--site-radius);
+}
+
+/* --- Nuclide grid picker (screens/widgets.py's nuclide_picker): dense
+   element rows can have a dozen-plus mass-number buttons, which otherwise
+   wrap 2-digit numbers onto two lines as columns narrow -- force a single
+   line and let the button shrink to fit instead. Scoped to popover
+   content only, since other buttons in the app (multi-word presets like
+   "56Fe (Z=26, A=56)") rely on normal wrapping. --- */
+div[data-testid="stPopoverBody"] button p {
+    white-space: nowrap;
+}
+div[data-testid="stPopoverBody"] button {
+    padding-left: 0.4rem;
+    padding-right: 0.4rem;
+}
+
+a {
+    color: var(--site-accent);
+}
+a:hover {
+    color: var(--site-accent-hover);
+}
+
+hr {
+    border-color: var(--site-border);
+}

@@ -5,7 +5,7 @@ import plotly.graph_objects as go
 
 from crisp_adapter.decays import DecayInfo
 from crisp_adapter.nuclides import nuclide_label
-from viz.theme import CATEGORICAL, STATUS_GOOD, TEXT_MUTED, apply_layout
+from viz.theme import CATEGORICAL, STATUS_GOOD, TEXT_MUTED, apply_layout, equal_aspect_grid_size
 
 
 def branching_figure(info: DecayInfo) -> go.Figure:
@@ -96,11 +96,15 @@ def segre_chart_figure(all_nuclides: list[tuple[int, int]], stable: set[tuple[in
             hoverinfo="skip",
         ))
 
+    width, height, margin = equal_aspect_grid_size(n_max - n_min, z_max - z_min, has_colorbar=False)
     apply_layout(
         fig, title="Segrè chart (Z vs. neutron number N)",
         x_title="Neutron number N = A − Z", y_title="Proton number Z",
-        height=380,
+        height=height,
     )
     fig.update_yaxes(scaleanchor="x", scaleratio=1)
-    fig.update_layout(hovermode="closest")
+    # width/margin from equal_aspect_grid_size, matching the propagation
+    # composition chart -- see viz/theme.py's docstring for why this needs
+    # an explicit box rather than width="stretch" to avoid empty gutters.
+    fig.update_layout(hovermode="closest", width=width, margin=margin)
     return fig

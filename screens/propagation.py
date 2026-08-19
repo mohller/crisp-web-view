@@ -161,10 +161,6 @@ interaction physics rather than a literal cosmological prediction.
 
     if arrival is not None:
         st.plotly_chart(arrival_pdf_figure(arrival), width="stretch")
-        st.metric(
-            f"P(ever becomes {target.label()}, out to {prop.COARSE_SEARCH_GRID_MPC[-1]:,.0f} Mpc)",
-            f"{arrival.p_total:.1%}",
-        )
         snapshot_l_grid = arrival.l_grid_mpc
         default_l = float(np.interp(0.5, arrival.cdf, arrival.l_grid_mpc))
     else:
@@ -182,17 +178,22 @@ interaction physics rather than a literal cosmological prediction.
 
     if source.kind == "species":
         composition = prop.composition(*source.species, energy_ev, tuple(snapshot_l_grid.tolist()), config)
+        # width="content", not "stretch": the figure's own width/height
+        # (set via equal_aspect_grid_size) already matches the tracked A/Z
+        # range's aspect ratio, so stretching it to fill the container
+        # would reintroduce the empty-gutter padding that sizing avoids.
         breakdown_event = st.plotly_chart(
             composition_nuclide_chart_figure(composition, l_mpc, source.species),
-            width="stretch", on_select="rerun", selection_mode="points", key="prop_breakdown_chart",
+            width="content", on_select="rerun", selection_mode="points", key="prop_breakdown_chart",
         )
         clicked_points = breakdown_event.selection.points if breakdown_event and breakdown_event.selection else []
         if clicked_points:
             point = clicked_points[0]
-            # Heatmap click events give the cell's data coordinates (A, Z)
-            # directly, unlike the old scatter-marker version's customdata
-            # trick. A None/NaN customdata means an empty grid gap (no
-            # tracked species there) was clicked -- ignore it.
+            # The click lands on the transparent Scatter overlay (see
+            # viz/propagation_plots.py for why the visible Heatmap can't
+            # handle selection itself), whose x/y are the clicked
+            # nuclide's (A, Z) directly and customdata its population
+            # fraction -- only ever missing if the point is malformed.
             population_here = point.get("customdata")
             if point.get("x") is not None and point.get("y") is not None and population_here is not None:
                 clicked_nuclide = (int(point["y"]), int(point["x"]))

@@ -594,3 +594,43 @@ simulate an outside click, which would need `st.components.v1.html`'s
 sandboxed iframe to reach into and manipulate the parent document, is
 unsupported cross-origin behavior, and would be fragile against Streamlit
 version changes).
+
+## Nuclide chart margins fixed, redundant arrival metric removed
+
+**The empty-gutter problem**: both grid charts (the Segrè chart and the
+propagation composition chart) were rendered with
+`st.plotly_chart(..., width="stretch")`, which stretches the figure to
+fill whatever width the Streamlit column happens to be. `scaleanchor="x"`
+(equal aspect) then has to pad whichever axis doesn't match that
+container's aspect ratio to keep cells square -- for the Segrè chart this
+meant a lot of empty space and an N-axis range padded far past where any
+real nuclide sits; the propagation composition chart had the same issue.
+Stretching to fill a container is the wrong instinct for a chart whose
+cell geometry is fixed by the data (1x1 per axis unit): the box handed to
+Plotly needs to already have the data's own aspect ratio, or padding is
+unavoidable.
+
+**Fix**: added `equal_aspect_grid_size(x_range, y_range, *, cell_px=20,
+has_colorbar, min_width=480, max_width=1100)` to `viz/theme.py`. It
+computes an explicit `(width, height, margin)` box from the actual
+tracked A/Z (or N/Z) range at a fixed pixel-per-cell size, capping total
+width at `max_width` by shrinking `cell_px` proportionally if the grid
+would otherwise be too wide (the propagation chart's wider tracked mass
+range hits this cap; the Segrè chart doesn't). Both
+`composition_nuclide_chart_figure` and `segre_chart_figure` now call this
+and set the returned `width`/`margin` directly on the figure, and both
+`st.plotly_chart` call sites switched from `width="stretch"` to
+`width="content"` so the box Plotly receives is the one already sized to
+match the data -- nothing left to pad. Verified via kaleido
+(composition chart: 1100x511px, colorbar-clamped; Segrè chart: 840x690px,
+unclamped -- both dramatically tighter than before) and confirmed live in
+the browser: the Segrè chart's N-axis now runs ~0-38 instead of padding
+into negative values, with visibly taller, better-proportioned cells.
+
+**Removed the "P(ever becomes ...)" metric** from the propagation page,
+between the arrival PDF chart and the composition snapshot section, per
+request -- for the "first passage" model this panel implements, that
+probability is always exactly 1 (the transport matrix guarantees the
+source eventually leaves the transient states), so the metric never
+carried information. Confirmed no other code referenced the removed
+`st.metric` call or its inputs.

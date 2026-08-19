@@ -71,4 +71,8 @@ internally to resolve decay chains during propagation.
     with col_chart:
         st.plotly_chart(branching_figure(info), width="stretch")
 
-    st.plotly_chart(segre_chart_figure(selectable, stable, selected), width="stretch")
+    # width="content", not "stretch": the figure's own width/height (set in
+    # viz/decay_plots.py via equal_aspect_grid_size) already matches the
+    # data's aspect ratio, so stretching it to fill the container would
+    # just reintroduce the empty-gutter padding that sizing was meant to avoid.
+    st.plotly_chart(segre_chart_figure(selectable, stable, selected), width="content")

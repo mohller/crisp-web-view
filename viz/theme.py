@@ -82,3 +82,35 @@ def apply_layout(fig: go.Figure, *, title: str | None = None, x_title: str = "",
         y_axis["type"] = "log"
     fig.update_yaxes(**y_axis)
     return fig
+
+
+def equal_aspect_grid_size(
+    x_range: float, y_range: float, *, cell_px: float = 20, has_colorbar: bool = False,
+    min_width: int = 480, max_width: int = 1100,
+) -> tuple[int, int, dict]:
+    """(width, height, margin) for a square-celled grid chart (nuclide chart,
+    Segre chart) whose y-axis uses scaleanchor="x" to force equal aspect.
+
+    Equal-aspect scaling only avoids padding one axis out to empty space if
+    the figure's *own* pixel box already has the same aspect ratio as the
+    data -- st.plotly_chart(..., width="stretch") stretches to fill
+    whatever the container happens to be, which almost never matches, so
+    Plotly pads the wider/shorter axis to compensate (confirmed by
+    rendering both charts and seeing exactly that gutter). Computing an
+    explicit width/height here from the actual data range, then rendering
+    with width="content" instead of "stretch", means the box handed to
+    Plotly already matches -- nothing left to pad.
+    """
+    left, top, bottom = 60, 50, 60
+    right = 190 if has_colorbar else 20
+
+    plot_w = max(x_range, 1) * cell_px
+    plot_h = max(y_range, 1) * cell_px
+    total_w = plot_w + left + right
+    if total_w > max_width:
+        cell_px *= (max_width - left - right) / plot_w
+        plot_w, plot_h = max(x_range, 1) * cell_px, max(y_range, 1) * cell_px
+        total_w = max_width
+    total_w = max(total_w, min_width)
+
+    return int(total_w), int(plot_h + top + bottom), dict(l=left, r=right, t=top, b=bottom)

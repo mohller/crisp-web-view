@@ -4,7 +4,7 @@ import numpy as np
 import plotly.graph_objects as go
 
 from crisp_adapter.propagation import ArrivalResult, CompositionResult
-from viz.theme import CATEGORICAL, SEQUENTIAL_BLUE, TEXT_MUTED, apply_layout
+from viz.theme import CATEGORICAL, SEQUENTIAL_BLUE, TEXT_MUTED, apply_layout, equal_aspect_grid_size
 
 # Log-scale color floor for the nuclide chart: population fractions below
 # this read as "negligible" (darkest ramp step) rather than stretching the
@@ -127,11 +127,14 @@ def composition_nuclide_chart_figure(
             line=dict(width=3, color=CATEGORICAL[1]), fillcolor="rgba(0,0,0,0)",
         )
 
+    width, height, margin = equal_aspect_grid_size(
+        a_max - a_min, z_max - z_min, has_colorbar=True,
+    )
     apply_layout(
         fig,
         title=f"Composition at L = {l_mpc:,.0f} Mpc: click a nuclide to set it as the target above",
         x_title="Mass number A", y_title="Proton number Z",
-        height=440,
+        height=height,
     )
     fig.update_yaxes(scaleanchor="x", scaleratio=1)
     # Two separate Plotly layout knobs, both needed for a plain click (no
@@ -142,7 +145,13 @@ def composition_nuclide_chart_figure(
     # "event+select" to also register a stationary click as a selection.
     # Both requirements found by directly instrumenting plotly_click/
     # plotly_selected listeners in a live browser, not from docs alone.
-    fig.update_layout(hovermode="closest", dragmode="select", clickmode="event+select")
+    # width/margin come from equal_aspect_grid_size: rendered with
+    # width="content" (not "stretch") in screens/propagation.py so this
+    # explicit box -- already matching the data's aspect ratio -- is what
+    # Plotly actually draws into, instead of an arbitrary stretched
+    # container it would otherwise have to pad to stay square.
+    fig.update_layout(hovermode="closest", dragmode="select", clickmode="event+select",
+                       width=width, margin=margin)
     if escaped > 1e-4:
         fig.add_annotation(
             text=f"+ {escaped:.1%} disintegrated below the tracked mass range",

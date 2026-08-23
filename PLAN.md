@@ -825,3 +825,39 @@ to `/home` briefly showed Streamlit's own "Page not found... running the
 app's main page" toast before resolving -- reproduced only via that direct
 tab-creation testing path, not via the root URL or in-app navigation, so
 noted as a testing artifact rather than investigated further.)
+
+## CRPropa3-data model: fixed missing light nuclei (deuteron, triton, He-3, He-4)
+
+Reported directly by the user rather than found in testing: the
+CRPropa3-data option was "not good enough" for nuclei with A<=12. Verified
+why -- `CRPropa3-data`'s Talys 1.8 (Khan) table (a statistical nuclear
+model) simply has no entries at all for deuteron, triton, He-3, or He-4:
+none of `(1,2)`, `(1,3)`, `(2,3)`, `(2,4)` appear in its `.nuclei`. That
+last one matters a lot here: He-4 is one of this app's own preset
+nuclides, so selecting CRPropa3-data and the He-4 preset together
+silently produced a source that couldn't propagate at all.
+
+**Fix**: `crisp_adapter/xsec_models.py`'s `_build_crpropa_model()` now
+also fetches the `PD_external` table and combines it with Talys via
+`crisp.photonuclear_cross_sections.Model_Rack`, per the user's specific
+request. One correctness issue found and fixed along the way, not just
+assumed away: `Model_Rack.cross_section` *sums* every member model's
+contribution for a nucleus both cover, rather than picking one -- and
+Talys and PD_external actually do overlap on 10 light nuclei (Li-6/7,
+Be-7/9/10/11, B-10/11, C-10/11), each with independently-tabulated,
+non-identical, comparable-magnitude cross sections (verified directly,
+e.g. B-10's peak cross section is ~7 mb in both tables) -- combining them
+unfiltered would have silently doubled the interaction rate for all ten.
+Fixed using `Cross_Section_Model`'s own `filter_nuclei` constructor hook
+(a `(Z, A) -> bool` predicate applied while `CRPropa_model` parses its
+table): `PD_external` is built with a filter excluding every nucleus
+already in the Talys table, leaving zero overlap, so the rack's combined
+183 nuclei -- 179 from Talys plus deuteron/triton/He-3/He-4 from
+`PD_external` -- each come from exactly one source. Verified directly:
+`B-10`'s cross section from the combined rack matches the Talys-only
+value exactly (no doubling), and He-4 now has a real, nonzero cross
+section and successfully computes a propagation arrival distribution
+where it previously couldn't be tracked at all. Relabeled the option
+"CRPropa3-data (Talys 1.8 + external)" to reflect the combination.
+`InteractionCore` build time is unaffected in practice (~5s vs. ~4s
+before, both well within budget).
